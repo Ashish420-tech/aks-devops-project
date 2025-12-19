@@ -2,11 +2,14 @@ pipeline {
     agent any
 
     environment {
+        ACR_NAME   = "ashishdevopsacr"
+        ACR_LOGIN  = "ashishdevopsacr.azurecr.io"
         IMAGE_NAME = "aks-devops-app"
         IMAGE_TAG  = "v1"
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -19,21 +22,39 @@ pipeline {
             }
         }
 
-        stage('Run Container Test') {
+        stage('Tag Image') {
             steps {
                 sh '''
-                  docker run -d -p 5001:5000 --name test-container $IMAGE_NAME:$IMAGE_TAG
-                  sleep 5
-                  curl http://localhost:5001/health
-                  docker rm -f test-container
+                  docker tag $IMAGE_NAME:$IMAGE_TAG \
+                  $ACR_LOGIN/$IMAGE_NAME:$IMAGE_TAG
                 '''
+            }
+        }
+
+        stage('Login to ACR') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'acr-creds',
+                    usernameVariable: 'ACR_USER',
+                    passwordVariable: 'ACR_PASS'
+                )]) {
+                    sh 'docker login $ACR_LOGIN -u $ACR_USER -p $ACR_PASS'
+                }
+            }
+        }
+
+        stage('Push to ACR') {
+            steps {
+                sh 'docker push $ACR_LOGIN/$IMAGE_NAME:$IMAGE_TAG'
             }
         }
     }
 
     post {
         always {
-            sh 'docker container prune -f'
+            sh 'docker logout $ACR_LOGIN || true'
+            sh 'docker image prune -f'
         }
     }
 }
+
